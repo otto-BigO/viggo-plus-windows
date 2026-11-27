@@ -163,10 +163,10 @@ internal sealed class PanelWindow : Window
         var firstEvening = shown.FirstOrDefault(e => e.Kind is EventKind.Routine or EventKind.Custom && e.Start >= schoolEnd);
         bool hasSchool = shown.Any(e => e.Kind is EventKind.Lesson or EventKind.Event);
 
-        if (_state.Events.Count > 0) Add(NowCard(current, next, now));
+        if (set.PanelNow && _state.Events.Count > 0) Add(NowCard(current, next, now));
 
         var bdays = s.Birthdays(now);
-        if (bdays.Count > 0)
+        if (set.PanelBirthdays && bdays.Count > 0)
         {
             var b = new DockPanel();
             var cake = Theme.T("🎂", 14);
@@ -177,7 +177,7 @@ internal sealed class PanelWindow : Window
             Add(b);
         }
 
-        if (shown.Count > 0)
+        if (set.PanelTimeline && shown.Count > 0)
         {
             var sec = Section("Resten af dagen");
             foreach (var e in shown)

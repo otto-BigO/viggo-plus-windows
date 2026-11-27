@@ -158,7 +158,7 @@ internal sealed class TrayApp : IDisposable
             _state.Logout();
             await LoginWindow.ClearBrowser();
             ShowLogin();
-        }, testNotice: () => Post(new Notice("Viggo+", "Sådan ser en notifikation ud.")));
+        }, testNotice: () => Post(new Notice("Viggo+", "Sådan ser en notifikation ud.")), login: ShowLogin);
         _settings.Closed += (_, _) => _settings = null;
         _settings.Show();
         _settings.Activate();

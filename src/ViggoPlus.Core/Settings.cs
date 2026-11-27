@@ -32,6 +32,9 @@ public sealed class Settings
     public string SchoolUrl { get; set; } = "https://broeruphus.viggo.dk";
 
     // Panel
+    public bool PanelNow { get; set; } = true;
+    public bool PanelTimeline { get; set; } = true;
+    public bool PanelBirthdays { get; set; } = true;
     public bool PanelLunch { get; set; } = true;
     public bool PanelBreaks { get; set; } = true;
     public bool PanelMeals { get; set; } = true;

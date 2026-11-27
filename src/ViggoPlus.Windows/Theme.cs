@@ -90,7 +90,9 @@ internal static class Theme
             TextTrimming = wrap ? TextTrimming.None : TextTrimming.CharacterEllipsis,
         };
         // Digits all the same width, like the Mac's monospacedDigit(), so times line up and do not jump.
-        System.Windows.Documents.Typography.SetNumeralAlignment(t, FontNumeralAlignment.Tabular);
+        // Only on text with digits and no hyphen: Inter's tabular forms make "-" as wide as a digit.
+        if (text.Any(char.IsDigit) && !text.Contains('-'))
+            System.Windows.Documents.Typography.SetNumeralAlignment(t, FontNumeralAlignment.Tabular);
         return t;
     }
 

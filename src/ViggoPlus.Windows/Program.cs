@@ -158,9 +158,14 @@ internal static class Program
                     var t = (Dk.FixedNow?.Invoke() ?? Dk.Now).TimeOfDay;
                     Dk.FixedNow = () => d + t;
                 }
+                // Only for looking at the Egne punkter page: an item in memory, never saved.
+                if (Environment.GetCommandLineArgs().Contains("--demo-custom"))
+                    state.Settings.CustomItems.Add(new CustomItem { Title = "Træning", Start = 16 * 60 + 30, End = 17 * 60 + 30, Days = [2, 3, 4] });
                 Window panel;
                 if (Environment.GetCommandLineArgs().Contains("--settings"))
-                    panel = new SettingsWindow(state, () => { }, () => { }) { Left = -5000, Top = 0, ShowActivated = false };
+                    panel = new SettingsWindow(state, () => { }, () => { },
+                        page: Enum.TryParse<SettingsWindow.Page>(Arg(Environment.GetCommandLineArgs(), "--page") ?? "Konto", true, out var pg) ? pg : SettingsWindow.Page.Konto)
+                        { Left = -5000, Top = 0, ShowActivated = false };
                 else
                 {
                     var pw = new PanelWindow(state) { Left = -5000, Top = 0, ShowActivated = false, Topmost = false };
