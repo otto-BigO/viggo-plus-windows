@@ -171,8 +171,9 @@ internal static class Program
                 panel.UpdateLayout();
                 var root = (FrameworkElement)panel.Content;
                 double scale = 2;
-                var bmp = new RenderTargetBitmap((int)(root.ActualWidth * scale), (int)(root.ActualHeight * scale), 96 * scale, 96 * scale, PixelFormats.Pbgra32);
-                bmp.Render(root);
+                // The whole window, so the margin around the content (room for the shadow) is not cut off.
+                var bmp = new RenderTargetBitmap((int)(panel.ActualWidth * scale), (int)(panel.ActualHeight * scale), 96 * scale, 96 * scale, PixelFormats.Pbgra32);
+                bmp.Render(panel);
                 var enc = new PngBitmapEncoder();
                 enc.Frames.Add(BitmapFrame.Create(bmp));
                 using (var f = File.Create(path)) enc.Save(f);

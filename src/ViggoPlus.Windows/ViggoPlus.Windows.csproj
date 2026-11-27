@@ -31,6 +31,7 @@
 
   <ItemGroup>
     <Resource Include="ViggoPlus.ico" />
+    <Resource Include="Fonts\*.ttf" />
   </ItemGroup>
 
   <ItemGroup>
