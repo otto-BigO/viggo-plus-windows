@@ -1,6 +1,7 @@
 <Solution>
   <Folder Name="/src/">
     <Project Path="src/ViggoPlus.Core/ViggoPlus.Core.csproj" />
+    <Project Path="src/ViggoPlus.Windows/ViggoPlus.Windows.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/ViggoPlus.Tests/ViggoPlus.Tests.csproj" />
