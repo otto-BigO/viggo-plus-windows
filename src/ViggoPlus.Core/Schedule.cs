@@ -212,6 +212,84 @@ public sealed class Schedule(IReadOnlyList<ViggoEvent> events, Settings settings
         return ("Fri", true);
     }
 
+    /// <summary>One day in the week grid: lessons and events, Middag, pauses, (for you) your own items, and
+    /// every everyday item (evening too, like Viggo's own schedule). The Mac's weekItems(wholeDay: true).</summary>
+    public List<ViggoEvent> WeekItems(DateTime day, bool friend = false)
+    {
+        var all = OnDay(day).ToList();
+        var school = all.Where(e => IsSchool(e) && (friend || Visible(e)));
+        var extra = Lunch(day).Concat(Breaks(day)).Concat(friend ? [] : Custom(day)).ToList();
+        var have = extra.Select(e => e.Id).ToHashSet();
+        extra.AddRange(all.Where(e => e.Kind == EventKind.Routine && !have.Contains(e.Id)));
+        return school.Concat(extra.Select(WithFood)).OrderBy(e => e.Start).ToList();
+    }
+
+    /// <summary>The teachers on evening duty that day ("guard" in Viggo), for the week grid's day header.</summary>
+    public List<ViggoEvent> Duties(DateTime day) => OnDay(day).Where(e => e.Kind == EventKind.Duty).OrderBy(e => e.Start).ToList();
+
+    /// <summary>The hours the week grid shows: at least 08 to 16, more when something starts earlier or ends later.</summary>
+    public static (int First, int Last) GridHours(IEnumerable<ViggoEvent> items)
+    {
+        var list = items.ToList();
+        int first = list.Count == 0 ? 8 : list.Min(e => e.Start.Hour);
+        int last = list.Count == 0 ? 16 : list.Max(e => e.End.Date != e.Start.Date ? 24 : e.End.Hour + (e.End.Minute > 0 ? 1 : 0));
+        return (Math.Min(first, 8), Math.Max(Math.Min(last, 24), 16));
+    }
+
+    /// <summary>Side by side lanes for items that overlap: each item's lane and how many lanes its cluster has.</summary>
+    public static List<(ViggoEvent E, int Lane, int Lanes)> Lanes(IEnumerable<ViggoEvent> items)
+    {
+        var sorted = items.OrderBy(e => e.Start).ThenByDescending(e => e.End).ToList();
+        var output = new List<(ViggoEvent, int, int)>();
+        var cluster = new List<(ViggoEvent, int)>();
+        var laneEnds = new List<DateTime>();
+        var clusterEnd = DateTime.MinValue;
+        void Flush()
+        {
+            int n = Math.Max(1, laneEnds.Count);
+            output.AddRange(cluster.Select(c => (c.Item1, c.Item2, n)));
+            cluster.Clear();
+            laneEnds.Clear();
+        }
+        foreach (var e in sorted)
+        {
+            if (e.Start >= clusterEnd) { Flush(); clusterEnd = DateTime.MinValue; }
+            int free = laneEnds.FindIndex(t => t <= e.Start);
+            if (free >= 0) { laneEnds[free] = e.End; cluster.Add((e, free)); }
+            else { laneEnds.Add(e.End); cluster.Add((e, laneEnds.Count - 1)); }
+            if (e.End > clusterEnd) clusterEnd = e.End;
+        }
+        Flush();
+        return output;
+    }
+
+    /// <summary>Gaps today (from now, 08:00 to 18:00, at least 15 minutes) where you and every one of the
+    /// friends are free at once: no lesson or event. Your hidden lessons do not count.</summary>
+    public List<(DateTime From, DateTime To)> FreeTogether(IEnumerable<IEnumerable<ViggoEvent>> friends, DateTime now)
+    {
+        var dayStart = now.Date.AddHours(8);
+        var dayEnd = now.Date.AddHours(18);
+        var from = now > dayStart ? now : dayStart;
+        if (from >= dayEnd) return [];
+        IEnumerable<(DateTime, DateTime)> Busy(IEnumerable<ViggoEvent> list, bool mine) =>
+            list.Where(e => IsSchool(e) && (!mine || Visible(e)) && e.Start.Date == now.Date && e.End > from && e.Start < dayEnd)
+                .Select(e => (e.Start > from ? e.Start : from, e.End < dayEnd ? e.End : dayEnd));
+        var all = Busy(events, true).Concat(friends.SelectMany(f => Busy(f, false))).OrderBy(b => b.Item1).ToList();
+        var gaps = new List<(DateTime, DateTime)>();
+        var cursor = from;
+        foreach (var (s, e) in all)
+        {
+            if (s > cursor && (s - cursor).TotalMinutes >= 15) gaps.Add((cursor, s));
+            if (e > cursor) cursor = e;
+        }
+        if ((dayEnd - cursor).TotalMinutes >= 15) gaps.Add((cursor, dayEnd));
+        return gaps;
+    }
+
+    /// <summary>"10:35-10:55 · 15:00-18:00", with joined dashes so a time never breaks over two lines.</summary>
+    public static string GapText(IEnumerable<(DateTime From, DateTime To)> gaps) =>
+        string.Join(" · ", gaps.Select(g => $"{Dk.Hm(g.From)}\u2060\u2013\u2060{Dk.Hm(g.To)}"));
+
     /// <summary>Birthdays Viggo shows that day, always, whatever the setting.</summary>
     public List<string> Birthdays(DateTime day) =>
         OnDay(day).Where(e => e.Kind == EventKind.Birthday).Select(e => e.BirthdayName).Distinct().ToList();

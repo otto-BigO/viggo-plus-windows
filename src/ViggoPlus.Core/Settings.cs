@@ -42,6 +42,13 @@ public sealed class Settings
     public bool PanelTomorrow { get; set; } = true;
     public bool PanelHidePast { get; set; } = true;
     public bool ShowBirthdays { get; set; } = false;
+    public bool PanelFriendsNow { get; set; } = true;
+
+    // Friends
+    /// <summary>"Fri sammen": when you and a friend are both free today.</summary>
+    public bool FriendsFreeTogether { get; set; } = false;
+    /// <summary>The friends counted in "Alle fri", or empty for all of them.</summary>
+    public List<Guid> FreeGroup { get; set; } = [];
 
     // Tray (the Mac menubar)
     public bool BarBreaks { get; set; } = false;

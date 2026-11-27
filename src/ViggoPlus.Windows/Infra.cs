@@ -30,6 +30,9 @@ internal static class AppPaths
     public static string WebData => Path.Combine(Local, "WebView2");
     public static string Log => Path.Combine(Local, "log.txt");
     public static string Snapshot => Path.Combine(Local, "snapshot.json");
+    public static string Friends => Path.Combine(Roaming, "friends.json");
+    public static string AddressBook => Path.Combine(Local, "directory.json");
+    public static string Premises => Path.Combine(Local, "premises.json");
 }
 
 internal static class Log

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -15,7 +16,7 @@ namespace ViggoPlus.Windows;
 /// Only the pages that do something on Windows are here.</summary>
 internal sealed class SettingsWindow : Window
 {
-    internal enum Page { Konto, Generelt, Panel, Ikonet, Timer, Egne, Notifikationer }
+    internal enum Page { Konto, Generelt, Panel, Ikonet, Timer, Egne, Venner, Notifikationer }
 
     private static readonly (Page Page, string Title, string Glyph, string Color)[] Pages =
     [
@@ -24,6 +25,7 @@ internal sealed class SettingsWindow : Window
         (Page.Ikonet, "Ikonet", "", "#5E5CE6"),
         (Page.Timer, "Timer", "", "#FF375F"),
         (Page.Egne, "Egne punkter", "", "#30D158"),
+        (Page.Venner, "Venner", "", "#0A84FF"),
         (Page.Notifikationer, "Notifikationer", "", "#FF453A"),
     ];
 
@@ -80,6 +82,7 @@ internal sealed class SettingsWindow : Window
             case Page.Ikonet: Ikonet(p); break;
             case Page.Timer: Timer(p); break;
             case Page.Egne: Egne(p); break;
+            case Page.Venner: Venner(p); break;
             case Page.Notifikationer: Notifikationer(p); break;
         }
         _scroll.Content = p;
@@ -262,6 +265,7 @@ internal sealed class SettingsWindow : Window
             Ui.SwitchRow(_state, "Dagens mad fra madplanen under Middag og Aftensmad", s.PanelMeals, v => s.PanelMeals = v),
             Ui.SwitchRow(_state, "I morgen", s.PanelTomorrow, v => s.PanelTomorrow = v),
             Ui.SwitchRow(_state, "Lektier", s.PanelHomework, v => s.PanelHomework = v),
+            Ui.SwitchRow(_state, "Venner nu", s.PanelFriendsNow, v => s.PanelFriendsNow = v),
             Ui.SwitchRow(_state, "Fødselsdage", s.PanelBirthdays, v => s.PanelBirthdays = v),
             Ui.SwitchRow(_state, "Skjul det der er overstået", s.PanelHidePast, v => s.PanelHidePast = v)));
 
@@ -488,6 +492,125 @@ internal sealed class SettingsWindow : Window
         p.Children.Add(top);
         p.Children.Add(days);
         return new Border { Background = Theme.Surface, CornerRadius = new CornerRadius(12), Padding = new Thickness(12, 10, 10, 12), Child = p };
+    }
+
+    // MARK: Venner
+
+    private string _friendNote = "";
+    /// <summary>Only for --shot: text already in the search field.</summary>
+    internal static string? InitialSearch;
+
+    private void Venner(StackPanel p)
+    {
+        var s = _state.Settings;
+        p.Children.Add(Ui.PageTitle("Venner"));
+        if (_state.Friends.Count > 0)
+        {
+            var rows = new List<FrameworkElement>();
+            foreach (var f in _state.Friends.ToList())
+            {
+                var trash = new Button
+                {
+                    Content = Theme.Icon("", 14, Theme.Red), Cursor = Cursors.Hand, ToolTip = $"Fjern {f.FirstName}",
+                    Template = Ui.Flat(Brushes.Transparent, Theme.SurfaceHover, 6, new Thickness(6)),
+                };
+                trash.Click += (_, _) => { _state.RemoveFriend(f); _friendNote = ""; Show(Page.Venner); };
+                rows.Add(PersonRow(f.Image, f.Name, "Uden login, skema fra lokaleoversigten", 32, trash));
+            }
+            rows.Add(Ui.SwitchRow(_state, "Vis hvornår I har fri samtidig", s.FriendsFreeTogether, v => s.FriendsFreeTogether = v));
+            p.Children.Add(Ui.Group([.. rows]));
+        }
+
+        p.Children.Add(Ui.Header("Tilføj ven fra Viggo"));
+        var hits = new StackPanel();
+        var field = Ui.Field(InitialSearch ?? "", "Søg efter navn", q => ShowHits(hits, q));
+        if (InitialSearch is { } q0) ShowHits(hits, q0);
+        InitialSearch = null;
+        field.Margin = new Thickness(10, 10, 10, 10);
+        var box = new StackPanel();
+        box.Children.Add(field);
+        box.Children.Add(hits);
+        p.Children.Add(Ui.Group(box));
+        if (_friendNote.Length > 0)
+        {
+            var note = Ui.Caption(_friendNote);
+            note.Foreground = Theme.Green;
+            p.Children.Add(note);
+        }
+        p.Children.Add(Ui.Caption("Uden login. Viggo+ finder vennens timer og lokaler i Viggos lokaleoversigt, ud fra holdene vennen går på. Lektier kræver at vennen logger ind."));
+
+        if (_state.Directory.Members.Count == 0)
+        {
+            hits.Children.Add(Waiting("Henter Viggos adressebog …"));
+            _ = LoadDirectory(hits, field);
+        }
+        Dispatcher.BeginInvoke(() => Ui.Box(field).Focus(), System.Windows.Threading.DispatcherPriority.Input);
+    }
+
+    private async Task LoadDirectory(StackPanel hits, Grid field)
+    {
+        await _state.SyncFriends(directory: true);
+        if (_page != Page.Venner) return;
+        if (_state.Directory.Members.Count == 0)
+        {
+            hits.Children.Clear();
+            hits.Children.Add(Waiting(_state.NeedsLogin ? "Log ind for at søge i adressebogen" : "Kunne ikke hente adressebogen"));
+        }
+        else ShowHits(hits, Ui.Box(field).Text);
+    }
+
+    private static FrameworkElement Waiting(string text)
+    {
+        var t = Theme.T(text, 12, color: Theme.Text2);
+        t.Margin = new Thickness(10, 0, 10, 10);
+        return t;
+    }
+
+    private void ShowHits(StackPanel hits, string q)
+    {
+        if (_state.Directory.Members.Count == 0) return;
+        hits.Children.Clear();
+        var me = _state.Profile?.Id;
+        foreach (var m in _state.Directory.SearchStudents(q, 7).Where(m => m.Id != me).Take(6))
+        {
+            hits.Children.Add(new Border { Height = 1, Background = Theme.Line, Margin = new Thickness(10, 0, 10, 0) });
+            UIElement right;
+            if (_state.Friends.Any(f => f.ViggoId == m.Id)) right = Theme.Icon("", 14, Theme.Green);
+            else
+            {
+                var add = Ui.Button("Tilføj", () =>
+                {
+                    _friendNote = _state.AddFriend(m);
+                    Show(Page.Venner);
+                }, Theme.Accent, Brushes.White);
+                right = add;
+            }
+            hits.Children.Add(PersonRow(m.Image, m.Name, _state.Directory.Summary(m), 28, right));
+        }
+    }
+
+    /// <summary>A face, a name with a grey line under it, and something on the right.</summary>
+    private static FrameworkElement PersonRow(string? image, string name, string sub, double size, UIElement right)
+    {
+        var d = new DockPanel { Margin = new Thickness(10, 7, 10, 7) };
+        var face = Avatars.Make(image, name, size);
+        face.Margin = new Thickness(0, 0, 10, 0);
+        DockPanel.SetDock(face, Dock.Left);
+        d.Children.Add(face);
+        if (right is FrameworkElement r)
+        {
+            r.VerticalAlignment = VerticalAlignment.Center;
+            r.Margin = new Thickness(10, 0, 0, 0);
+        }
+        DockPanel.SetDock(right, Dock.Right);
+        d.Children.Add(right);
+        var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        text.Children.Add(Theme.T(name, 13));
+        var line = Theme.T(sub, 11.5, color: Theme.Text2);
+        line.Margin = new Thickness(0, 1, 0, 0);
+        text.Children.Add(line);
+        d.Children.Add(text);
+        return d;
     }
 
     // MARK: Notifikationer

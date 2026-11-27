@@ -23,6 +23,7 @@ internal static class Program
         // Diagnostics, for testing over SSH without clicking.
         if (args.Length > 1 && args[0] == "--dump") return Dump(args[1], Arg(args, "--at")).GetAwaiter().GetResult();
         if (args.Length > 1 && args[0] == "--shot") return Shot(args[1], Arg(args, "--at"));
+        if (args.Length > 1 && args[0] == "--friends-test") return FriendsTest(args[1], Arg(args, "--find")).GetAwaiter().GetResult();
         if (args.Length > 1 && args[0] == "--autologin-test") return AutoLoginTest(args[1], args.Contains("--dry"), args.Contains("--fresh"));
 
         using var mutex = new Mutex(true, MutexName, out bool first);
@@ -105,6 +106,53 @@ internal static class Program
         }
     }
 
+    /// <summary>--friends-test out.txt [--find "ida h"]: fetch the address book and the room overview with the saved
+    /// session (this caches them for --shot), search for students and write each hit's schedule today.</summary>
+    private static async Task<int> FriendsTest(string path, string? find)
+    {
+        var sb = new StringBuilder();
+        try
+        {
+            var state = new AppState();
+            await state.Sync();
+            if (state.NeedsLogin) { File.WriteAllText(path, "NOT LOGGED IN"); return 2; }
+            var c = state.Client;
+            var dir = AddressBook.Parse(await c.FetchDirectory());
+            sb.AppendLine($"address book: {(dir is null ? "NOT PARSED" : $"{dir.Members.Count} members, {dir.Members.Count(m => m.IsStudent)} students")}");
+            var weeks = await c.FetchPremises(Dk.Now);
+            var prem = Premises.Parse(weeks);
+            sb.AppendLine($"premises: {prem.Bookings.Count} bookings, {prem.Bookings.Count(b => b.Groups.Count > 0)} with groups");
+            await state.SyncFriends(directory: true, force: true);
+            sb.AppendLine($"cached: {state.Directory.Members.Count} members, {state.Premises.Bookings.Count} bookings");
+            if (dir is not null && state.Profile is { } me)
+                sb.AppendLine($"me: {dir.GroupIds(me.Id).Count} groups, {prem.ScheduleFor(me.Id, dir).Count} bookings this and next week");
+            if (dir is not null && state.Profile is { } me2)
+            {
+                var day = Dk.Now.Date;
+                var mine = state.Events.Where(e => e.Start.Date == day && e.Kind is EventKind.Lesson or EventKind.Event).Select(e => $"{Dk.Hm(e.Start)} {e.Title}").ToHashSet();
+                var viaRooms = prem.ScheduleFor(me2.Id, dir).Where(e => e.Start.Date == day && e.Kind is EventKind.Lesson or EventKind.Event).Select(e => $"{Dk.Hm(e.Start)} {e.Title}").ToHashSet();
+                sb.AppendLine($"today mine: {mine.Count}, via rooms: {viaRooms.Count}, both: {mine.Intersect(viaRooms).Count()}");
+                foreach (var x in mine.Except(viaRooms)) sb.AppendLine($"  only mine: {x}");
+                foreach (var x in viaRooms.Except(mine)) sb.AppendLine($"  only rooms: {x}");
+            }
+            if (dir is not null && find is not null)
+                foreach (var m in dir.SearchStudents(find))
+                {
+                    var ev = prem.ScheduleFor(m.Id, dir);
+                    var sched = new Schedule(ev, new Settings());
+                    sb.AppendLine($"hit {m.Id} {m.Name} ({m.ClassName}): {dir.GroupIds(m.Id).Count} groups, {ev.Count} bookings, now: {sched.FriendStatus(Dk.Now).Text}");
+                    foreach (var e in sched.OnDay(Dk.Now).OrderBy(e => e.Start)) sb.AppendLine($"    {Dk.Hm(e.Start)}-{Dk.Hm(e.End)} {e.Title} {e.Room}");
+                }
+            File.WriteAllText(path, sb.ToString());
+            return dir is null ? 1 : 0;
+        }
+        catch (Exception ex)
+        {
+            File.WriteAllText(path, sb + ex.ToString());
+            return 1;
+        }
+    }
+
     /// <summary>--autologin-test out.txt [--dry]: run the SkoleIT walk with the saved login and write each step.
     /// Needs the desktop session (start it with schtasks /it), since WebView2 does not run in session 0.</summary>
     private static int AutoLoginTest(string path, bool dry, bool fresh)
@@ -145,7 +193,7 @@ internal static class Program
     {
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         int code = 0;
-        app.Startup += (_, _) =>
+        app.Startup += async (_, _) =>
         {
             try
             {
@@ -161,18 +209,34 @@ internal static class Program
                 // Only for looking at the Egne punkter page: an item in memory, never saved.
                 if (Environment.GetCommandLineArgs().Contains("--demo-custom"))
                     state.Settings.CustomItems.Add(new CustomItem { Title = "Træning", Start = 16 * 60 + 30, End = 17 * 60 + 30, Days = [2, 3, 4] });
+                // Only for looking at friends: hits from the cached address book, in memory, never saved.
+                if (Arg(Environment.GetCommandLineArgs(), "--demo-friends") is { } names)
+                    foreach (var q in names.Split(','))
+                        if (state.Directory.SearchStudents(q).FirstOrDefault() is { } m)
+                            state.Friends.Add(new Friend { ViggoId = m.Id, Name = m.Name, Image = m.Image });
+                SettingsWindow.InitialSearch = Arg(Environment.GetCommandLineArgs(), "--search");
+                if (Environment.GetCommandLineArgs().Contains("--free")) state.Settings.FriendsFreeTogether = true;
                 Window panel;
-                if (Environment.GetCommandLineArgs().Contains("--settings"))
+                if (Environment.GetCommandLineArgs().Contains("--week"))
+                {
+                    Guid? who = int.TryParse(Arg(Environment.GetCommandLineArgs(), "--friend"), out int wi) && wi < state.Friends.Count ? state.Friends[wi].Id : null;
+                    panel = new WeekWindow(state, who, int.TryParse(Arg(Environment.GetCommandLineArgs(), "--offset"), out int off) ? off : 0)
+                        { Left = -5000, Top = 0, ShowActivated = false, WindowStartupLocation = WindowStartupLocation.Manual };
+                }
+                else if (Environment.GetCommandLineArgs().Contains("--settings"))
                     panel = new SettingsWindow(state, () => { }, () => { },
                         page: Enum.TryParse<SettingsWindow.Page>(Arg(Environment.GetCommandLineArgs(), "--page") ?? "Konto", true, out var pg) ? pg : SettingsWindow.Page.Konto)
                         { Left = -5000, Top = 0, ShowActivated = false };
                 else
                 {
                     var pw = new PanelWindow(state) { Left = -5000, Top = 0, ShowActivated = false, Topmost = false };
+                    if (int.TryParse(Arg(Environment.GetCommandLineArgs(), "--friend"), out int fi) && fi < state.Friends.Count) pw.ShowFriend(state.Friends[fi].Id);
                     pw.Rebuild();
                     panel = pw;
                 }
                 panel.Show();
+                // Time for the photos to come in (--wait 3000).
+                if (int.TryParse(Arg(Environment.GetCommandLineArgs(), "--wait"), out int wait)) await Task.Delay(wait);
                 panel.UpdateLayout();
                 var root = (FrameworkElement)panel.Content;
                 double scale = 2;

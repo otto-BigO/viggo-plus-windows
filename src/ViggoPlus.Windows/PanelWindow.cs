@@ -33,6 +33,8 @@ internal sealed class PanelWindow : Window
     private readonly HashSet<string> _expanded = [];
     private readonly DispatcherTimer _clock = new() { Interval = TimeSpan.FromSeconds(15) };
     private int _builtMinute = -1;
+    /// <summary>The friend whose day the panel shows, or null for your own (the Mac's selectedFriend).</summary>
+    private Guid? _friend;
 
     public Action? OpenLogin { get; set; }
     public Action? OpenSettings { get; set; }
@@ -91,7 +93,7 @@ internal sealed class PanelWindow : Window
         };
         Content = _frame;
 
-        Deactivated += (_, _) => { if (_more is not { IsOpen: true }) HidePanel(); };
+        Deactivated += (_, _) => { if (_more is not { IsOpen: true } && _groupMenu is not { IsOpen: true }) HidePanel(); };
         PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape) HidePanel(); };
         state.Changed += () => { if (IsVisible) Rebuild(); };
         // The minutes in the Nu card and the progress bar follow the clock while the panel is open.
@@ -154,6 +156,13 @@ internal sealed class PanelWindow : Window
         _content.Children.Clear();
         if (_state.NeedsLogin && _state.Events.Count == 0 && _loginStage is null) return;
 
+        if (_friend is { } fid && _state.Friends.FirstOrDefault(f => f.Id == fid) is { } friend)
+        {
+            FriendDay(friend, now);
+            return;
+        }
+        _friend = null;
+
         var s = _state.Schedule;
         var set = _state.Settings;
         var all = s.Timeline(now);
@@ -163,7 +172,7 @@ internal sealed class PanelWindow : Window
         var firstEvening = shown.FirstOrDefault(e => e.Kind is EventKind.Routine or EventKind.Custom && e.Start >= schoolEnd);
         bool hasSchool = shown.Any(e => e.Kind is EventKind.Lesson or EventKind.Event);
 
-        if (set.PanelNow && _state.Events.Count > 0) Add(NowCard(current, next, now));
+        if (set.PanelNow && _state.Events.Count > 0) Add(NowCard(current, next, now, null));
 
         var bdays = s.Birthdays(now);
         if (set.PanelBirthdays && bdays.Count > 0)
@@ -207,6 +216,8 @@ internal sealed class PanelWindow : Window
             Add(sec);
         }
 
+        if (set.PanelFriendsNow && _state.Friends.Count > 0) Add(FriendsNow(now));
+
         if (_state.Questionnaires > 0)
         {
             int q = _state.Questionnaires;
@@ -239,8 +250,20 @@ internal sealed class PanelWindow : Window
     {
         _header.Children.Clear();
         var first = _state.Profile?.Name.Split(' ').FirstOrDefault();
-        _header.Children.Add(Theme.T(first is null ? "Viggo+" : $"Hej {first}", 14, FontWeights.Bold));
-        _header.Children.Add(Theme.T(Dk.LongDay(now).CapFirst(), 10.5, color: Theme.Text2));
+        var friend = _friend is { } fid ? _state.Friends.FirstOrDefault(f => f.Id == fid) : null;
+        var top = new DockPanel();
+        if (_state.Friends.Count > 0)
+        {
+            var picker = FriendPicker();
+            picker.VerticalAlignment = VerticalAlignment.Center;
+            DockPanel.SetDock(picker, Dock.Right);
+            top.Children.Add(picker);
+        }
+        var titles = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        titles.Children.Add(Theme.T(friend?.FirstName ?? (first is null ? "Viggo+" : $"Hej {first}"), 14, FontWeights.Bold));
+        titles.Children.Add(Theme.T(Dk.LongDay(now).CapFirst(), 10.5, color: Theme.Text2));
+        top.Children.Add(titles);
+        _header.Children.Add(top);
 
         if (_loginStage is { } stage)
         {
@@ -299,7 +322,7 @@ internal sealed class PanelWindow : Window
         return p;
     }
 
-    private FrameworkElement NowCard(ViggoEvent? current, ViggoEvent? next, DateTime now)
+    private FrameworkElement NowCard(ViggoEvent? current, ViggoEvent? next, DateTime now, string? name)
     {
         var p = new Stack(8);
         if (current is not null)
@@ -308,7 +331,7 @@ internal sealed class PanelWindow : Window
             var num = BigNumber(now, current.End, "tilbage");
             DockPanel.SetDock(num, Dock.Right);
             top.Children.Add(num);
-            top.Children.Add(TitleBlock("Nu", current.ShortTitle, current.Room));
+            top.Children.Add(TitleBlock(name is null ? "Nu" : $"{name} har nu", current.ShortTitle, current.Room));
             p.Children.Add(top);
 
             double frac = Math.Clamp((now - current.Start).TotalSeconds / Math.Max(1, (current.End - current.Start).TotalSeconds), 0, 1);
@@ -332,12 +355,12 @@ internal sealed class PanelWindow : Window
             var num = BigNumber(now, next.Start, "til start");
             DockPanel.SetDock(num, Dock.Right);
             top.Children.Add(num);
-            top.Children.Add(TitleBlock("Fri", next.ShortTitle, next.Room.Length == 0 ? $"kl. {Dk.Hm(next.Start)}" : $"kl. {Dk.Hm(next.Start)} · {next.Room}"));
+            top.Children.Add(TitleBlock(name is null ? "Fri" : $"{name} er fri", next.ShortTitle, next.Room.Length == 0 ? $"kl. {Dk.Hm(next.Start)}" : $"kl. {Dk.Hm(next.Start)} · {next.Room}"));
             p.Children.Add(top);
         }
         else
         {
-            p.Children.Add(Theme.T("Fri resten af dagen", 15, FontWeights.SemiBold));
+            p.Children.Add(Theme.T(name is null ? "Fri resten af dagen" : $"{name} har fri resten af dagen", 15, FontWeights.SemiBold, wrap: true));
         }
 
         if ((current ?? next) is { HasInfo: true } info)
@@ -648,6 +671,237 @@ internal sealed class PanelWindow : Window
         return d;
     }
 
+    // MARK: the week
+
+    private WeekWindow? _week;
+
+    /// <summary>The week grid, for you or the friend the panel shows.</summary>
+    private void OpenWeek()
+    {
+        HidePanel();
+        if (_week is { IsLoaded: true })
+        {
+            if (_week.WindowState == WindowState.Minimized) _week.WindowState = WindowState.Normal;
+            _week.Activate();
+            return;
+        }
+        _week = new WeekWindow(_state, _friend);
+        _week.Closed += (_, _) => _week = null;
+        _week.Show();
+        _week.Activate();
+    }
+
+    // MARK: friends
+
+    /// <summary>Only for --shot: show a friend's day.</summary>
+    internal void ShowFriend(Guid id) => _friend = id;
+
+    private void Pick(Guid? id)
+    {
+        _friend = id;
+        _scroll.ScrollToTop();
+        Rebuild();
+    }
+
+    /// <summary>You and your friends as overlapping faces in a capsule, top right; click one to see their day
+    /// (the Mac's FriendGroup).</summary>
+    private FrameworkElement FriendPicker()
+    {
+        const double size = 24, maxWidth = 150;
+        var people = new List<(Guid? Id, string? Url, string? Name, string Label)> { (null, _state.Profile?.Image, _state.Profile?.Name, "Mig") };
+        people.AddRange(_state.Friends.Select(f => ((Guid?)f.Id, f.Image, (string?)f.Name, f.FirstName)));
+        double step = people.Count > 1 ? Math.Min(size * 0.78, (maxWidth - 8 - size) / (people.Count - 1)) : size;
+        var g = new Grid { Width = size + (people.Count - 1) * step, Height = size, HorizontalAlignment = HorizontalAlignment.Left };
+        for (int i = 0; i < people.Count; i++)
+        {
+            var (id, url, name, label) = people[i];
+            bool on = id == _friend;
+            var face = Avatars.Make(url, name, size, on ? Theme.Accent : Theme.Surface, on ? 2 : 1.5);
+            var b = new Button
+            {
+                Content = face, Cursor = Cursors.Hand, ToolTip = label, HorizontalAlignment = HorizontalAlignment.Left,
+                Margin = new Thickness(i * step, 0, 0, 0), Template = PillTemplate(Brushes.Transparent, Brushes.Transparent, size / 2, new Thickness(0)),
+            };
+            Panel.SetZIndex(b, on ? 100 : people.Count - i);
+            b.Click += (_, _) => Pick(id);
+            g.Children.Add(b);
+        }
+        return new Border { Background = Theme.Surface, CornerRadius = new CornerRadius(size / 2 + 4), Padding = new Thickness(4), Child = g };
+    }
+
+    /// <summary>A friend's day, laid out like yours (the Mac's DayPanel with a name).</summary>
+    private void FriendDay(Friend f, DateTime now)
+    {
+        var set = _state.Settings;
+        var s = _state.FriendSchedule(f);
+        var name = f.FirstName;
+        var all = s.Timeline(now, friend: true);
+        var (current, next) = Schedule.NowNextOf(all, now);
+        var shown = set.PanelHidePast ? all.Where(e => e.End > now).ToList() : all;
+        var schoolEnd = Schedule.SchoolDay(all).Select(e => e.End).DefaultIfEmpty(DateTime.MinValue).Max();
+        var firstEvening = shown.FirstOrDefault(e => e.Kind is EventKind.Routine or EventKind.Custom && e.Start >= schoolEnd);
+        bool hasSchool = shown.Any(e => e.Kind is EventKind.Lesson or EventKind.Event);
+
+        if (s.Events.Count == 0)
+        {
+            Add(Theme.T(_state.Premises.Bookings.Count == 0 ? "Henter lokaleoversigten …" : $"Viggo+ fandt ingen timer for {name} i lokaleoversigten.", 12, color: Theme.Text2, wrap: true));
+            if (_state.Premises.Bookings.Count == 0) _ = _state.SyncFriends(force: true);
+            return;
+        }
+        if (set.PanelNow) Add(NowCard(current, next, now, name));
+
+        if (set.FriendsFreeTogether)
+        {
+            var gaps = _state.Schedule.FreeTogether([s.Events], now);
+            var faces = new List<(string?, string?)> { (_state.Profile?.Image, _state.Profile?.Name), (f.Image, f.Name) };
+            Add(FreeCard(Avatars.Stack(faces, 24, Theme.Surface), $"Fri sammen med {name}", gaps, 12, 11, 10));
+        }
+
+        if (set.PanelTimeline && shown.Count > 0)
+        {
+            var sec = Section($"{name}s dag");
+            foreach (var e in shown)
+                sec.Children.Add(e.Kind == EventKind.Pause ? PauseRow(e, now) : Row(e, now, hasSchool && firstEvening is not null && e.Id == firstEvening.Id));
+            Add(sec);
+        }
+
+        if (set.PanelTomorrow && s.NextDayFirst(now) is { } tf)
+        {
+            var row = new DockPanel();
+            var count = Theme.T($"{tf.Count} {(tf.Count == 1 ? "punkt" : "punkter")}", 11, color: Theme.Text3);
+            count.VerticalAlignment = VerticalAlignment.Center;
+            DockPanel.SetDock(count, Dock.Right);
+            row.Children.Add(count);
+            var sun = Theme.Icon("\uE706", 14, Theme.Text2);
+            sun.Margin = new Thickness(0, 0, 8, 0);
+            row.Children.Add(sun);
+            row.Children.Add(Theme.T($"{tf.Label}: {tf.First.ShortTitle} kl. {Dk.Hm(tf.First.Start)}", 12));
+            Add(row);
+        }
+    }
+
+    /// <summary>"Fri sammen med Ida" and "Alle fri": faces, a title and the free times in green.</summary>
+    private static FrameworkElement FreeCard(FrameworkElement faces, string title, List<(DateTime From, DateTime To)> gaps, double titleSize, double textSize, double pad)
+    {
+        var d = new DockPanel();
+        faces.VerticalAlignment = VerticalAlignment.Center;
+        faces.Margin = new Thickness(0, 0, 10, 0);
+        DockPanel.SetDock(faces, Dock.Left);
+        d.Children.Add(faces);
+        var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        text.Children.Add(Theme.T(title, titleSize, FontWeights.SemiBold));
+        var line = Theme.T(gaps.Count == 0 ? "Ingen fælles fritid resten af skoledagen" : Schedule.GapText(gaps), textSize,
+            gaps.Count == 0 ? FontWeights.Normal : FontWeights.Medium, gaps.Count == 0 ? Theme.Text2 : Theme.Green, wrap: true);
+        line.Margin = new Thickness(0, 2, 0, 0);
+        text.Children.Add(line);
+        d.Children.Add(text);
+        return Theme.Card(d, pad, pad, 12);
+    }
+
+    /// <summary>"VENNER NU": each friend with a dot (green when free) and what they have; "2 fri" with their faces.</summary>
+    private FrameworkElement FriendsNow(DateTime now)
+    {
+        var sec = new Stack(7);
+        var status = _state.Friends.ToDictionary(f => f.Id, f => _state.FriendSchedule(f).FriendStatus(now));
+        var free = _state.Friends.Where(f => status[f.Id].Free).ToList();
+        var head = new DockPanel { Margin = new Thickness(0, 4, 0, 0) };
+        if (free.Count > 0)
+        {
+            var right = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            var n = Theme.T($"{free.Count} fri", 10, FontWeights.SemiBold, Theme.Green);
+            n.VerticalAlignment = VerticalAlignment.Center;
+            n.Margin = new Thickness(0, 0, 5, 0);
+            right.Children.Add(n);
+            right.Children.Add(Avatars.Stack(free.Select(f => (f.Image, (string?)f.Name)), 16, Theme.Bg));
+            DockPanel.SetDock(right, Dock.Right);
+            head.Children.Add(right);
+        }
+        var title = Theme.T(Theme.Spaced("VENNER NU"), 10, FontWeights.SemiBold, Theme.Text3);
+        title.VerticalAlignment = VerticalAlignment.Center;
+        head.Children.Add(title);
+        sec.Children.Add(head);
+
+        foreach (var f in _state.Friends)
+        {
+            var (text, isFree) = status[f.Id];
+            var row = new DockPanel { Background = Brushes.Transparent, Cursor = Cursors.Hand, ToolTip = $"Se {f.FirstName}s dag" };
+            var face = Avatars.Make(f.Image, f.Name, 20);
+            face.Margin = new Thickness(0, 0, 8, 0);
+            DockPanel.SetDock(face, Dock.Left);
+            row.Children.Add(face);
+            var st = Theme.T(text, 11, color: Theme.Text2);
+            st.VerticalAlignment = VerticalAlignment.Center;
+            DockPanel.SetDock(st, Dock.Right);
+            row.Children.Add(st);
+            var dot = new Border
+            {
+                Width = 6, Height = 6, CornerRadius = new CornerRadius(3), Margin = new Thickness(8, 0, 6, 0),
+                Background = isFree ? Theme.Green : Theme.Alpha(Theme.Text2, 0.5), VerticalAlignment = VerticalAlignment.Center,
+            };
+            DockPanel.SetDock(dot, Dock.Right);
+            row.Children.Add(dot);
+            var nm = Theme.T(f.FirstName, 12, FontWeights.Medium);
+            nm.VerticalAlignment = VerticalAlignment.Center;
+            row.Children.Add(nm);
+            var id = f.Id;
+            row.MouseLeftButtonUp += (_, _) => Pick(id);
+            sec.Children.Add(row);
+        }
+
+        // Only while there is school day left; in the evening it would just say "ingen fælles fritid".
+        if (_state.Friends.Count >= 2 && _state.Settings.FriendsFreeTogether && now.Hour < 18)
+        {
+            var group = _state.FreeGroup;
+            var gaps = _state.Schedule.FreeTogether(group.Select(f => (IEnumerable<ViggoEvent>)_state.FriendSchedule(f).Events), now);
+            var card = (Border)FreeCard(Avatars.Stack(group.Select(f => (f.Image, (string?)f.Name)), 22, Theme.Surface),
+                $"Alle fri: {string.Join(", ", group.Select(f => f.FirstName))}", gaps, 11, 10.5, 9);
+            var dock = (DockPanel)card.Child;
+            var pickBtn = new Button
+            {
+                Content = Theme.Icon("\uE71C", 12, Theme.Text2), Cursor = Cursors.Hand, ToolTip = "Vælg hvem der tæller med",
+                Template = PillTemplate(Brushes.Transparent, Theme.SurfaceHover, 6, new Thickness(5)), VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(6, 0, 0, 0),
+            };
+            pickBtn.Click += (_, _) => GroupMenu(pickBtn);
+            DockPanel.SetDock(pickBtn, Dock.Right);
+            dock.Children.Insert(1, pickBtn);
+            sec.Children.Add(card);
+        }
+        return sec;
+    }
+
+    /// <summary>Which friends count in "Alle fri": a small checklist under the button.</summary>
+    private void GroupMenu(UIElement target)
+    {
+        var list = new StackPanel();
+        var group = _state.FreeGroup.Select(f => f.Id).ToHashSet();
+        foreach (var f in _state.Friends)
+        {
+            bool on = group.Contains(f.Id);
+            var row = new StackPanel { Orientation = Orientation.Horizontal };
+            row.Children.Add(Theme.Icon(on ? "\uE73E" : "", 12, Theme.Accent));
+            var t = Theme.T(f.Name, 12);
+            t.Margin = new Thickness(on ? 8 : 20, 0, 0, 0);
+            row.Children.Add(t);
+            var b = new Button
+            {
+                Content = row, Cursor = Cursors.Hand, HorizontalContentAlignment = HorizontalAlignment.Left,
+                Template = PillTemplate(Brushes.Transparent, Theme.SurfaceHover, 6, new Thickness(8, 5, 12, 5)),
+            };
+            var friend = f;
+            b.Click += (_, _) => { _state.ToggleFreeGroup(friend); _groupMenu!.IsOpen = false; Rebuild(); };
+            list.Children.Add(b);
+        }
+        _groupMenu = new Popup
+        {
+            PlacementTarget = target, Placement = PlacementMode.Bottom, StaysOpen = false, AllowsTransparency = true,
+            Child = new Border { Background = Theme.Surface2, CornerRadius = new CornerRadius(10), Padding = new Thickness(4), Child = list, BorderBrush = Theme.Line, BorderThickness = new Thickness(1) },
+        };
+        _groupMenu.IsOpen = true;
+    }
+
+    private Popup? _groupMenu;
+
     // MARK: tabs at the bottom (the Mac's "Faner")
 
     private Popup? _more;
@@ -658,12 +912,13 @@ internal sealed class PanelWindow : Window
         _footer.ColumnDefinitions.Clear();
         _footer.Margin = new Thickness(0, 6, 0, 0);
         var line = new Border { Height = 1, Background = Theme.Line, VerticalAlignment = VerticalAlignment.Top };
-        Grid.SetColumnSpan(line, 4);
+        Grid.SetColumnSpan(line, 5);
         _footer.Children.Add(line);
         var tabs = new (string Icon, string Title, Action Go, int Badge)[]
         {
             ("", "Viggo", () => Open("/"), 0),
             ("", "Beskeder", () => Open("/Basic/Message/Inbox"), _state.Unread),
+            ("\uE787", "Uge", OpenWeek, 0),
             (_state.Syncing ? "" : "", _state.Syncing ? "Henter" : "Opdater", async () => await _state.Sync(), 0),
             ("", "Mere", ShowMore, 0),
         };

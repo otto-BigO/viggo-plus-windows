@@ -53,6 +53,16 @@ public sealed class ViggoClient : IDisposable
     /// <summary>For pages not covered below (diagnostics).</summary>
     public Task<string> GetPage(string path, CancellationToken ct = default) => Get(path, ct);
 
+    /// <summary>The address book: everyone at the school and the groups they are in (JSON).</summary>
+    public Task<string> FetchDirectory(CancellationToken ct = default) => Get("/Shared/Search/GetautocompleteData", ct);
+
+    /// <summary>The room overview for this week and next (two JSON lists), for friends' lessons.</summary>
+    public async Task<string[]> FetchPremises(DateTime now, CancellationToken ct = default)
+    {
+        var monday = Dk.MondayOf(now);
+        return await Task.WhenAll(Get(Premises.Path(monday), ct), Get(Premises.Path(monday.AddDays(7)), ct)).ConfigureAwait(false);
+    }
+
     /// <summary>Keeps the server session alive.</summary>
     public Task Ping(CancellationToken ct = default) => Get("/Basic/Ping", ct);
 
