@@ -1,0 +1,9 @@
+<Project>
+  <PropertyGroup>
+    <!-- Symbols inside the dlls, so crash logs have line numbers and no .pdb files ship. -->
+    <DebugType>embedded</DebugType>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+</Project>

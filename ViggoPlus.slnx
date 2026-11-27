@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/ViggoPlus.Core/ViggoPlus.Core.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/ViggoPlus.Tests/ViggoPlus.Tests.csproj" />
+  </Folder>
+</Solution>

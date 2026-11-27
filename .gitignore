@@ -1,0 +1,7 @@
+bin/
+obj/
+publish/
+*.user
+.vs/
+.DS_Store
+tests/ViggoPlus.Tests/fixtures/real/
