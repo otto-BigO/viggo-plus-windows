@@ -155,6 +155,19 @@ public sealed class Schedule(IReadOnlyList<ViggoEvent> events, Settings settings
         return t.Count > 0 ? (t[0], t.Count) : null;
     }
 
+    /// <summary>The next day with something on it (up to a week ahead): its first item, how many, and
+    /// "I morgen" or the weekday ("Mandag"), so a free weekend still says when school starts again.</summary>
+    public (string Label, ViggoEvent First, int Count)? NextDayFirst(DateTime now)
+    {
+        for (int i = 1; i <= 7; i++)
+        {
+            var day = now.Date.AddDays(i);
+            var t = Items(day);
+            if (t.Count > 0) return (i == 1 ? "I morgen" : day.ToString("dddd", Dk.Culture).CapFirst(), t[0], t.Count);
+        }
+        return null;
+    }
+
     /// <summary>The Mac menubar text: "Dansk → 14:15" during, "Dansk 13:15" before. Here the tray tooltip.</summary>
     public string BarText(DateTime now)
     {

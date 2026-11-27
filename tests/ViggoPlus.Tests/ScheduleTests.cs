@@ -163,6 +163,19 @@ public class ScheduleTests
     }
 
     [Fact]
+    public void Next_day_skips_an_empty_weekend()
+    {
+        var monday = new DateTime(2026, 11, 30);
+        var ev = Friday().Append(E("Fællessang", "08:00", "08:30", day: monday)).ToList();
+        var n = S(ev).NextDayFirst(At("21:00"));
+        Assert.Equal("Mandag", n?.Label);
+        Assert.Equal("Fællessang", n?.First.RawName);
+        var sat = Friday().Append(E("104 Tysk", "09:00", "10:00", day: new DateTime(2026, 11, 28))).ToList();
+        Assert.Equal("I morgen", S(sat).NextDayFirst(At("21:00"))?.Label);
+        Assert.Null(S().NextDayFirst(At("21:00")));
+    }
+
+    [Fact]
     public void Friend_status()
     {
         var s = S();

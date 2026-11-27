@@ -53,7 +53,7 @@ internal static class Program
             // A second start (double-click on the exe) shows the panel of this one.
             var waiter = new Thread(() =>
             {
-                while (showEvent.WaitOne()) app.Dispatcher.BeginInvoke(() => tray?.ShowPanel());
+                while (showEvent.WaitOne()) { Log.Info("Asked to show the panel"); app.Dispatcher.BeginInvoke(() => tray?.ShowPanel()); }
             }) { IsBackground = true };
             waiter.Start();
             await tray.Start();

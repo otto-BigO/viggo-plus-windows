@@ -77,6 +77,7 @@ internal sealed class PanelWindow : Window
     {
         // A click on the tray icon first takes focus away (hiding the panel), then toggles: don't reopen at once.
         if ((DateTime.Now - _hiddenAt).TotalMilliseconds < 250) return;
+        Log.Info("Panel shown");
         Rebuild();
         var wa = SystemParameters.WorkArea;
         _scroll.MaxHeight = Math.Max(300, wa.Height - 60);
@@ -97,6 +98,7 @@ internal sealed class PanelWindow : Window
     {
         if (!IsVisible) return;
         _hiddenAt = DateTime.Now;
+        Log.Info("Panel hidden");
         Hide();
     }
 
@@ -154,14 +156,14 @@ internal sealed class PanelWindow : Window
             }
         }
 
-        if (set.PanelTomorrow && s.TomorrowFirst(now) is { } tf)
+        if (set.PanelTomorrow && s.NextDayFirst(now) is { } tf)
         {
             _content.Children.Add(Gap(12));
             var row = new DockPanel();
             var count = Theme.T($"{tf.Count} {(tf.Count == 1 ? "punkt" : "punkter")}", 11, color: Theme.Text3);
             DockPanel.SetDock(count, Dock.Right);
             row.Children.Add(count);
-            row.Children.Add(Line(Theme.Icon("", 12), Theme.T($"I morgen: {tf.First.ShortTitle} kl. {Dk.Hm(tf.First.Start)}", 12, color: Theme.Text2)));
+            row.Children.Add(Line(Theme.Icon("", 12), Theme.T($"{tf.Label}: {tf.First.ShortTitle} kl. {Dk.Hm(tf.First.Start)}", 12, color: Theme.Text2)));
             _content.Children.Add(row);
         }
 
