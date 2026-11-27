@@ -32,20 +32,32 @@ internal sealed class TrayApp : IDisposable
 
         _icon = new Forms.NotifyIcon { Visible = true, Text = "Viggo+" };
         _icon.MouseUp += (_, e) => { if (e.Button == Forms.MouseButtons.Left) _panel.Toggle(); };
-        _icon.BalloonTipClicked += (_, _) => { if (_state.NeedsLogin) ShowLogin(); else _panel.ShowPanel(); };
+        _icon.BalloonTipClicked += (_, _) =>
+        {
+            if (_shownUrl == LoginUrl) ShowLogin();
+            else if (_shownUrl is not null) PanelWindow.OpenUrl(_shownUrl);
+            else _panel.ShowPanel();
+        };
+        _icon.BalloonTipClosed += (_, _) => NextNotice();
         _icon.ContextMenuStrip = Menu();
 
         state.Changed += Redraw;
-        state.LoginNeeded += () =>
+        state.LoginNeeded += why =>
         {
             if (_toldLogin) return;
             _toldLogin = true;
-            _icon.ShowBalloonTip(8000, "Viggo+", "Log ind på Viggo igen. Klik her.", Forms.ToolTipIcon.Info);
+            Post(new Notice("Log ind på Viggo igen", why is null ? "Sessionen er udløbet. Klik her." : $"Kunne ikke logge ind selv: {why}. Klik her.", LoginUrl));
         };
+        state.Notify += Post;
+        state.LoginStage += stage => _panel.LoginStage = stage;
 
         // The icon counts minutes, so redraw on the minute (checked every 5 s so it is never late).
         _tick = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
-        _tick.Tick += (_, _) => Redraw();
+        _tick.Tick += (_, _) =>
+        {
+            Redraw();
+            if (DateTime.Now.Second < 5) _state.CheckDaily();   // once a minute
+        };
         _tick.Start();
         _sync = new DispatcherTimer { Interval = TimeSpan.FromMinutes(15) };
         _sync.Tick += async (_, _) => await _state.Sync();
@@ -65,11 +77,48 @@ internal sealed class TrayApp : IDisposable
 
     public void ShowPanel() => _panel.ShowPanel();
 
+    // MARK: notifications. Balloon tips show as Windows notifications (toasts) on Windows 10 and 11,
+    // one at a time, so they queue up here.
+
+    private const string LoginUrl = "viggoplus:login";
+    private readonly System.Collections.Generic.Queue<Notice> _notices = new();
+    private string? _shownUrl;
+    private DateTime _shownAt = DateTime.MinValue;
+
+    public void Post(Notice n)
+    {
+        Log.Info($"Notice: {n.Title}");
+        _notices.Enqueue(n);
+        if ((DateTime.Now - _shownAt).TotalSeconds > 6) NextNotice();
+        else
+        {
+            var t = new DispatcherTimer { Interval = TimeSpan.FromSeconds(6) };
+            t.Tick += (_, _) => { t.Stop(); NextNotice(); };
+            t.Start();
+        }
+    }
+
+    private void NextNotice()
+    {
+        if (_notices.Count == 0 || (DateTime.Now - _shownAt).TotalSeconds < 5) return;
+        var n = _notices.Dequeue();
+        _shownUrl = n.Url;
+        _shownAt = DateTime.Now;
+        _icon.ShowBalloonTip(10000, n.Title, n.Body.Length == 0 ? " " : n.Body, Forms.ToolTipIcon.None);
+        if (_notices.Count > 0)
+        {
+            var t = new DispatcherTimer { Interval = TimeSpan.FromSeconds(6) };
+            t.Tick += (_, _) => { t.Stop(); NextNotice(); };
+            t.Start();
+        }
+    }
+
     public async Task Start()
     {
         if (_state.NeedsLogin || SessionStore.Load().Count == 0)
         {
             Redraw();
+            if (await _state.TryAutoLogin(force: true)) return;
             ShowLogin();
             return;
         }
@@ -109,7 +158,7 @@ internal sealed class TrayApp : IDisposable
             _state.Logout();
             await LoginWindow.ClearBrowser();
             ShowLogin();
-        });
+        }, testNotice: () => Post(new Notice("Viggo+", "Sådan ser en notifikation ud.")));
         _settings.Closed += (_, _) => _settings = null;
         _settings.Show();
         _settings.Activate();

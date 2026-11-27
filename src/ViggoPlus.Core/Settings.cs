@@ -53,6 +53,9 @@ public sealed class Settings
     public List<CustomItem> CustomItems { get; set; } = [];
 
     public bool Notifications { get; set; } = true;
+    public NoticeSettings Notify { get; set; } = new();
+    /// <summary>Log in again by itself with the saved SkoleIT login when the session runs out.</summary>
+    public bool AutoLogin { get; set; } = true;
     public bool StartAtLogin { get; set; } = true;
     public bool Hotkey { get; set; } = true;
 

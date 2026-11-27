@@ -24,6 +24,14 @@ internal sealed class PanelWindow : Window
     private readonly HashSet<string> _expanded = [];
 
     public Action? OpenLogin { get; set; }
+
+    private string? _loginStage;
+    /// <summary>Shown while Viggo+ logs in by itself.</summary>
+    public string? LoginStage
+    {
+        get => _loginStage;
+        set { _loginStage = value; if (IsVisible) Rebuild(); }
+    }
     public Action? OpenSettings { get; set; }
 
     public PanelWindow(AppState state)
@@ -118,7 +126,12 @@ internal sealed class PanelWindow : Window
         _content.Children.Clear();
         _content.Children.Add(Header(now));
 
-        if (_state.NeedsLogin)
+        if (_loginStage is { } stage)
+        {
+            _content.Children.Add(Gap(10));
+            _content.Children.Add(Theme.Card(Line(Theme.Icon("\uE72E", 14, Theme.Accent), Theme.T($"Logger ind … {stage}", 13))));
+        }
+        else if (_state.NeedsLogin)
         {
             _content.Children.Add(Gap(10));
             _content.Children.Add(LoginCard());

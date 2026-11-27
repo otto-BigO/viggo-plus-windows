@@ -23,6 +23,7 @@ internal static class Program
         // Diagnostics, for testing over SSH without clicking.
         if (args.Length > 1 && args[0] == "--dump") return Dump(args[1], Arg(args, "--at")).GetAwaiter().GetResult();
         if (args.Length > 1 && args[0] == "--shot") return Shot(args[1], Arg(args, "--at"));
+        if (args.Length > 1 && args[0] == "--autologin-test") return AutoLoginTest(args[1], args.Contains("--dry"), args.Contains("--fresh"));
 
         using var mutex = new Mutex(true, MutexName, out bool first);
         if (!first)
@@ -104,6 +105,41 @@ internal static class Program
         }
     }
 
+    /// <summary>--autologin-test out.txt [--dry]: run the SkoleIT walk with the saved login and write each step.
+    /// Needs the desktop session (start it with schtasks /it), since WebView2 does not run in session 0.</summary>
+    private static int AutoLoginTest(string path, bool dry, bool fresh)
+    {
+        var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+        int code = 0;
+        app.Startup += async (_, _) =>
+        {
+            var sb = new StringBuilder();
+            try
+            {
+                if (LoginStore.Get() is not { } login) { sb.AppendLine("no saved login"); code = 3; }
+                else
+                {
+                    var walk = new AutoLogin(new AppState().Settings.SchoolUrl, login.User, login.Pass, dry, fresh);
+                    var r = await walk.Run();
+                    foreach (var t in walk.Trail) sb.AppendLine(t);
+                    sb.AppendLine(r.Ok ? $"OK, {r.Cookies!.Count} cookies" : $"FAILED: {r.Error}");
+                    if (r.Ok)
+                    {
+                        using var c = new ViggoClient(new AppState().Settings.SchoolUrl, r.Cookies);
+                        var p = await c.FetchProfile();
+                        sb.AppendLine($"profile id {p.Id}");
+                    }
+                    code = r.Ok ? 0 : 1;
+                }
+            }
+            catch (Exception ex) { sb.AppendLine(ex.ToString()); code = 1; }
+            File.WriteAllText(path, sb.ToString());
+            app.Shutdown(code);
+        };
+        app.Run();
+        return code;
+    }
+
     /// <summary>--shot out.png [--at 09:40]: draw the panel with the cached data to a PNG, to check the look.</summary>
     private static int Shot(string path, string? at)
     {
@@ -122,8 +158,15 @@ internal static class Program
                     var t = (Dk.FixedNow?.Invoke() ?? Dk.Now).TimeOfDay;
                     Dk.FixedNow = () => d + t;
                 }
-                var panel = new PanelWindow(state) { Left = -5000, Top = 0, ShowActivated = false, Topmost = false };
-                panel.Rebuild();
+                Window panel;
+                if (Environment.GetCommandLineArgs().Contains("--settings"))
+                    panel = new SettingsWindow(state, () => { }, () => { }) { Left = -5000, Top = 0, ShowActivated = false };
+                else
+                {
+                    var pw = new PanelWindow(state) { Left = -5000, Top = 0, ShowActivated = false, Topmost = false };
+                    pw.Rebuild();
+                    panel = pw;
+                }
                 panel.Show();
                 panel.UpdateLayout();
                 var root = (FrameworkElement)panel.Content;

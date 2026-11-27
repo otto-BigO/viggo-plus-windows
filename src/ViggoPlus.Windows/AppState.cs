@@ -19,6 +19,8 @@ internal sealed class AppState
 
     public List<ViggoEvent> Events { get; private set; } = [];
     public List<Homework> Homework { get; private set; } = [];
+    public List<ViggoMessage> Messages { get; private set; } = [];
+    public List<Bulletin> Bulletins { get; private set; } = [];
     public Dictionary<DateTime, MealDay> Meals { get; private set; } = [];
     public Profile? Profile { get; private set; }
     public int Unread { get; private set; }
@@ -31,8 +33,16 @@ internal sealed class AppState
 
     /// <summary>Something changed: redraw the tray and the panel.</summary>
     public event Action? Changed;
-    /// <summary>The session ran out (or there never was one).</summary>
-    public event Action? LoginNeeded;
+    /// <summary>The session ran out (or there never was one) and logging in by itself did not work.</summary>
+    public event Action<string?>? LoginNeeded;
+    /// <summary>Something worth a notification.</summary>
+    public event Action<Notice>? Notify;
+    /// <summary>Auto-login progress for the panel ("UNI-Login", "SkoleIT" …), null when done.</summary>
+    public event Action<string?>? LoginStage;
+
+    private readonly Snapshot _snap = Snapshot.Load(AppPaths.Snapshot);
+    private DateTime _lastAutoLogin = DateTime.MinValue;
+    private bool _autoLoginRunning;
 
     private Schedule? _schedule;
     public Schedule Schedule => _schedule ??= new Schedule(Events, Settings, Meals);
@@ -108,10 +118,16 @@ internal sealed class AppState
             var homework = c.FetchHomework();
             var counts = c.FetchCounts();
             var meals = c.FetchMealPosts();
+            var messages = c.FetchMessages();
+            var bulletins = c.FetchBulletins();
             Events = await events;
             Homework = await homework;
             (Unread, Questionnaires) = await counts;
             Meals = MealPlan.Parse(await meals, Dk.Now);
+            Messages = await messages;
+            List<Bulletin>? boards = null;
+            try { boards = await bulletins; Bulletins = boards; }
+            catch (Exception ex) when (ex is ViggoException or HttpRequestException) { Log.Info($"Boards: {ex.Message}"); }
             Profile = c.Profile ?? Profile;
             _schedule = null;
             LastSync = DateTime.Now;
@@ -120,16 +136,25 @@ internal sealed class AppState
             Status = "";
             SessionStore.Save(c.AllCookies());
             SaveCache();
+            _schedule = null;
+            if (Settings.Notifications)
+            {
+                foreach (var n in Notices.Changes(_snap, Schedule, Homework, Messages, boards, Settings.Notify, c.BaseUrl, Dk.Now)) Notify?.Invoke(n);
+                SaveSnapshot();
+            }
             Log.Info($"Synced: {Events.Count} events, {Homework.Count} homework, {Unread} unread");
         }
         catch (NotLoggedInException)
         {
+            Log.Info("Not logged in");
+            Interlocked.Exchange(ref _syncGate, 0);
+            Syncing = false;
+            if (await TryAutoLogin()) return;
             Status = "Ikke logget ind på Viggo";
             if (!NeedsLogin)
             {
                 NeedsLogin = true;
-                Log.Info("Not logged in");
-                LoginNeeded?.Invoke();
+                LoginNeeded?.Invoke(LastAutoLoginError);
             }
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
@@ -149,6 +174,54 @@ internal sealed class AppState
             Interlocked.Exchange(ref _syncGate, 0);
             Changed?.Invoke();
         }
+    }
+
+    public string? LastAutoLoginError { get; private set; }
+
+    /// <summary>Logs in by itself with the saved SkoleIT login. At most once every 10 minutes unless forced
+    /// (a wrong password must not lock the account).</summary>
+    public async Task<bool> TryAutoLogin(bool force = false, bool fresh = false)
+    {
+        if (!Settings.AutoLogin && !force) return false;
+        if (_autoLoginRunning || LoginStore.Get() is not { } login) return false;
+        if (!force && DateTime.Now - _lastAutoLogin < TimeSpan.FromMinutes(10)) return false;
+        _lastAutoLogin = DateTime.Now;
+        _autoLoginRunning = true;
+        try
+        {
+            var walk = new AutoLogin(Settings.SchoolUrl, login.User, login.Pass, fresh: fresh);
+            walk.Stage += s => LoginStage?.Invoke(s);
+            var r = await walk.Run();
+            LastAutoLoginError = r.Error;
+            if (r.Ok && await UseLogin(r.Cookies!))
+            {
+                Log.Info("Logged in by itself");
+                return true;
+            }
+            Log.Info($"Auto-login failed: {r.Error}");
+            return false;
+        }
+        finally
+        {
+            _autoLoginRunning = false;
+            LoginStage?.Invoke(null);
+        }
+    }
+
+    /// <summary>Daily notices (birthdays, homework reminder, briefs). Called every minute.</summary>
+    public void CheckDaily()
+    {
+        if (!Settings.Notifications || LastSync is null) return;
+        var notes = Notices.Daily(_snap, Schedule, Homework, Settings.Notify, Dk.Now);
+        if (notes.Count == 0) return;
+        foreach (var n in notes) Notify?.Invoke(n);
+        SaveSnapshot();
+    }
+
+    private void SaveSnapshot()
+    {
+        try { _snap.Save(AppPaths.Snapshot); }
+        catch (IOException ex) { Log.Error("Could not save the snapshot", ex); }
     }
 
     /// <summary>Keeps the server session alive between syncs (every 4 minutes, like the Mac app).</summary>

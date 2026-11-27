@@ -29,6 +29,7 @@ internal static class AppPaths
     public static string Cache => Path.Combine(Local, "cache.json");
     public static string WebData => Path.Combine(Local, "WebView2");
     public static string Log => Path.Combine(Local, "log.txt");
+    public static string Snapshot => Path.Combine(Local, "snapshot.json");
 }
 
 internal static class Log
@@ -95,6 +96,56 @@ internal static class SessionStore
     public static void Clear()
     {
         try { File.Delete(AppPaths.Session); }
+        catch (IOException) { }
+    }
+}
+
+/// <summary>Your SkoleIT login for logging in by itself, encrypted with DPAPI (only your Windows user can read it).
+/// Typed by you in Indstillinger; never shown again.</summary>
+internal static class LoginStore
+{
+    private sealed record Saved(string User, string Pass);
+    private static readonly byte[] Entropy = Encoding.UTF8.GetBytes("ViggoPlus.Login.v1");
+    private static string FilePath => Path.Combine(AppPaths.Roaming, "login.bin");
+
+    /// <summary>"elev1234" becomes "elev1234@cloud.skoleit.dk". A full address is kept as it is.</summary>
+    public static string Normalize(string user)
+    {
+        var u = user.Trim();
+        return u.Length == 0 || u.Contains('@') ? u : u + "@cloud.skoleit.dk";
+    }
+
+    public static bool IsSet => File.Exists(FilePath);
+
+    public static string? User => Load()?.User;
+
+    public static void Save(string user, string pass)
+    {
+        var bytes = JsonSerializer.SerializeToUtf8Bytes(new Saved(Normalize(user), pass));
+        File.WriteAllBytes(FilePath, ProtectedData.Protect(bytes, Entropy, DataProtectionScope.CurrentUser));
+        Array.Clear(bytes);
+    }
+
+    public static (string User, string Pass)? Get() => Load() is { } s ? (s.User, s.Pass) : null;
+
+    private static Saved? Load()
+    {
+        try
+        {
+            if (!File.Exists(FilePath)) return null;
+            var bytes = ProtectedData.Unprotect(File.ReadAllBytes(FilePath), Entropy, DataProtectionScope.CurrentUser);
+            return JsonSerializer.Deserialize<Saved>(bytes);
+        }
+        catch (Exception ex) when (ex is CryptographicException or JsonException or IOException)
+        {
+            Log.Error("Could not read the saved login", ex);
+            return null;
+        }
+    }
+
+    public static void Clear()
+    {
+        try { File.Delete(FilePath); }
         catch (IOException) { }
     }
 }

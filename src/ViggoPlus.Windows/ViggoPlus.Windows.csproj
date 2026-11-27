@@ -12,6 +12,7 @@
     <RootNamespace>ViggoPlus.Windows</RootNamespace>
     <Version>0.1.0</Version>
     <Product>Viggo+</Product>
+    <AssemblyTitle>Viggo+</AssemblyTitle>
     <Description>Viggo i proceslinjen</Description>
     <!-- WinForms and WPF both have Application, MessageBox, Color …: name them explicitly. -->
     <ImplicitUsings>disable</ImplicitUsings>
