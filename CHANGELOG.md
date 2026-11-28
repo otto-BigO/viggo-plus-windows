@@ -1,5 +1,10 @@
 # Ændringer
 
+## 0.2.2 (2026-11-28)
+
+- **Ny README** med banner og billeder af panelet, uge-overblikket og alle indstillinger.
+- **Demo-tilstand** til billederne: `--demo` viser et opdigtet skema og opdigtede venner, så ingen rigtige navne kommer med.
+
 ## 0.2.1 (2026-11-28)
 
 - **Hvad er nyt**: efter en opdatering kan du klikke på beskeden for at se ændringerne på GitHub.

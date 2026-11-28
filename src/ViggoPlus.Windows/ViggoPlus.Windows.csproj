@@ -10,7 +10,7 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <AssemblyName>ViggoPlus</AssemblyName>
     <RootNamespace>ViggoPlus.Windows</RootNamespace>
-    <Version>0.2.1</Version>
+    <Version>0.2.2</Version>
     <Product>Viggo+</Product>
     <AssemblyTitle>Viggo+</AssemblyTitle>
     <Description>Viggo i proceslinjen</Description>
