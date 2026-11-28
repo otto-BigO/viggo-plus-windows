@@ -211,6 +211,8 @@ internal static class Program
                     var t = (Dk.FixedNow?.Invoke() ?? Dk.Now).TimeOfDay;
                     Dk.FixedNow = () => d + t;
                 }
+                // Made-up data for the README pictures.
+                if (Environment.GetCommandLineArgs().Contains("--demo")) DemoData.Load(state);
                 // Only for looking at the Egne punkter page: an item in memory, never saved.
                 if (Environment.GetCommandLineArgs().Contains("--demo-custom"))
                     state.Settings.CustomItems.Add(new CustomItem { Title = "Træning", Start = 16 * 60 + 30, End = 17 * 60 + 30, Days = [2, 3, 4] });
@@ -237,6 +239,7 @@ internal static class Program
                     var pw = new PanelWindow(state) { Left = -5000, Top = 0, ShowActivated = false, Topmost = false };
                     if (int.TryParse(Arg(Environment.GetCommandLineArgs(), "--friend"), out int fi) && fi < state.Friends.Count) pw.ShowFriend(state.Friends[fi].Id);
                     pw.Rebuild();
+                    pw.FitToScreen();
                     panel = pw;
                 }
                 panel.Show();
@@ -245,9 +248,28 @@ internal static class Program
                 panel.UpdateLayout();
                 var root = (FrameworkElement)panel.Content;
                 double scale = 2;
-                // The whole window, so the margin around the content (room for the shadow) is not cut off.
-                var bmp = new RenderTargetBitmap((int)(panel.ActualWidth * scale), (int)(panel.ActualHeight * scale), 96 * scale, 96 * scale, PixelFormats.Pbgra32);
-                bmp.Render(panel);
+                // The panel: the whole window, so the margin around it (room for the shadow) is not cut off.
+                // Other windows: only what is inside, without the white where the title bar would be.
+                FrameworkElement target = panel is PanelWindow ? panel : root;
+                // --week --lesson 4: the card a click on that lesson opens, drawn on its own.
+                if (panel is WeekWindow ww && int.TryParse(Arg(Environment.GetCommandLineArgs(), "--lesson"), out int lesson) && ww.DetailsCard(lesson) is { } card)
+                {
+                    var holder = new System.Windows.Controls.Border { Background = Theme.Bg, Padding = new Thickness(16), Child = card };
+                    holder.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+                    holder.Arrange(new Rect(holder.DesiredSize));
+                    holder.UpdateLayout();
+                    target = holder;
+                }
+                var bmp = new RenderTargetBitmap((int)(target.ActualWidth * scale), (int)(target.ActualHeight * scale), 96 * scale, 96 * scale, PixelFormats.Pbgra32);
+                if (target == root)
+                {
+                    // The window's own background is not part of what is inside it.
+                    var bg = new System.Windows.Shapes.Rectangle { Fill = panel.Background, Width = root.ActualWidth, Height = root.ActualHeight };
+                    bg.Measure(new Size(root.ActualWidth, root.ActualHeight));
+                    bg.Arrange(new Rect(0, 0, root.ActualWidth, root.ActualHeight));
+                    bmp.Render(bg);
+                }
+                bmp.Render(target);
                 var enc = new PngBitmapEncoder();
                 enc.Frames.Add(BitmapFrame.Create(bmp));
                 using (var f = File.Create(path)) enc.Save(f);

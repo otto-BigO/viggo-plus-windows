@@ -14,7 +14,7 @@ namespace ViggoPlus.Windows;
 /// <summary>Everything the tray and the panel show, and the sync with Viggo. Lives on the UI thread.</summary>
 internal sealed class AppState
 {
-    public Settings Settings { get; }
+    public Settings Settings { get; private set; }
     public ViggoClient Client { get; private set; }
 
     public List<ViggoEvent> Events { get; private set; } = [];
@@ -152,6 +152,7 @@ internal sealed class AppState
 
     private void SaveFriends()
     {
+        if (_demo) return;
         try { Friend.Save(AppPaths.Friends, Friends); }
         catch (IOException ex) { Log.Error("Could not save friends", ex); }
     }
@@ -160,6 +161,7 @@ internal sealed class AppState
     {
         ViggoEvent.OwnNames = Settings.LessonNames;
         _schedule = null;
+        if (_demo) return;
         try { Settings.Save(AppPaths.Settings); }
         catch (IOException ex) { Log.Error("Could not save settings", ex); }
         Changed?.Invoke();
@@ -367,6 +369,32 @@ internal sealed class AppState
                 new CacheFile(Events, Homework, Meals, Profile, Unread, Questionnaires, LastSync)));
         }
         catch (IOException ex) { Log.Error("Could not save the cache", ex); }
+    }
+
+    private bool _demo;
+
+    /// <summary>For the README pictures (--demo): made-up account, schedule and friends with default settings.
+    /// Nothing is saved and nothing is fetched.</summary>
+    public void UseDemo(Profile profile, List<ViggoEvent> events, Dictionary<DateTime, MealDay> meals, List<Homework> homework,
+        List<ViggoMessage> messages, int unread, List<(Friend Friend, List<ViggoEvent> Events)> friends, Settings settings, DateTime lastSync)
+    {
+        _demo = true;
+        Settings = settings;
+        ViggoEvent.OwnNames = settings.LessonNames;
+        Profile = profile;
+        Events = events.OrderBy(e => e.Start).ToList();
+        Meals = meals;
+        Homework = homework;
+        Messages = messages;
+        Unread = unread;
+        Questionnaires = 0;
+        Friends = friends.Select(f => f.Friend).ToList();
+        _friendSchedules.Clear();
+        foreach (var (f, evs) in friends) _friendSchedules[f.Id] = new Schedule(evs, settings);
+        LastSync = lastSync;
+        NeedsLogin = false;
+        Offline = false;
+        _schedule = null;
     }
 
     /// <summary>For --shot: show a saved GetEventItems answer instead of the cache.</summary>

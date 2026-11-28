@@ -223,13 +223,22 @@ internal sealed class WeekWindow : Window
         _popup = new Popup
         {
             PlacementTarget = target, Placement = where, StaysOpen = false, AllowsTransparency = true, HorizontalOffset = where == PlacementMode.Right ? 6 : 0,
-            Child = new Border
-            {
-                Background = Theme.Surface2, CornerRadius = new CornerRadius(10), Padding = new Thickness(4), Child = content,
-                BorderBrush = Theme.Line, BorderThickness = new Thickness(1),
-            },
+            Child = Card(content),
         };
         _popup.IsOpen = true;
+    }
+
+    private static Border Card(UIElement content) => new()
+    {
+        Background = Theme.Surface2, CornerRadius = new CornerRadius(10), Padding = new Thickness(4), Child = content,
+        BorderBrush = Theme.Line, BorderThickness = new Thickness(1),
+    };
+
+    /// <summary>For --shot --lesson: the card a click on that lesson opens, on its own.</summary>
+    public FrameworkElement? DetailsCard(int id)
+    {
+        var e = _state.Events.FirstOrDefault(x => x.Id == id);
+        return e is null ? null : Card(DetailsContent(e, (SolidColorBrush)Theme.For(e, _state.Settings)));
     }
 
     // MARK: day names, birthdays, duty and homework
@@ -411,7 +420,9 @@ internal sealed class WeekWindow : Window
     }
 
     /// <summary>The lesson's card: time, room, teachers, the teacher's note, links and "Åbn i Viggo".</summary>
-    private void Details(UIElement target, ViggoEvent e, SolidColorBrush tint)
+    private void Details(UIElement target, ViggoEvent e, SolidColorBrush tint) => Pop(target, DetailsContent(e, tint), PlacementMode.Right);
+
+    private StackPanel DetailsContent(ViggoEvent e, SolidColorBrush tint)
     {
         var p = new StackPanel { Width = 300, Margin = new Thickness(10, 8, 10, 10) };
         var head = new DockPanel();
@@ -454,7 +465,7 @@ internal sealed class WeekWindow : Window
         }
         links.Children.Add(Ui.Button("Åbn i Viggo", () => PanelWindow.OpenUrl(e.Link(_state.Client.BaseUrl)), Theme.Accent, Brushes.White));
         p.Children.Add(links);
-        Pop(target, p, PlacementMode.Right);
+        return p;
     }
 
     /// <summary>This week opens with the hour before now at the top, instead of 08:00.</summary>

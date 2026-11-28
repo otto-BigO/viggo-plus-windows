@@ -108,6 +108,9 @@ internal sealed class PanelWindow : Window
 
     private DateTime _hiddenAt;
 
+    /// <summary>A long day scrolls inside the panel, so the tabs stay at the bottom of the screen.</summary>
+    public void FitToScreen() => _scroll.MaxHeight = Math.Max(260, SystemParameters.WorkArea.Height - 180);
+
     public void ShowPanel()
     {
         // A click on the tray icon first takes focus away (hiding the panel), then toggles: don't reopen at once.
@@ -115,7 +118,7 @@ internal sealed class PanelWindow : Window
         Log.Info("Panel shown");
         Rebuild();
         var wa = SystemParameters.WorkArea;
-        _scroll.MaxHeight = Math.Max(260, wa.Height - 180);
+        FitToScreen();
         Show();
         UpdateLayout();
         Left = wa.Right - ActualWidth - 4;

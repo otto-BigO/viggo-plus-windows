@@ -2,6 +2,12 @@
 
 Viggo i proceslinjen på Windows: dit skema, dine lektier og beskeder, uden at åbne hjemmesiden. Det er Windows-udgaven af [Viggo+ til Mac](https://github.com/otto-BigO/viggo-plus) med samme panel, farver og skrift.
 
+<p align="center">
+  <img src="docs/screens/panel.png" alt="Panelet" width="340">
+  &nbsp;&nbsp;
+  <img src="docs/screens/panel-friend.png" alt="En vens dag" width="340">
+</p>
+
 ## Installér
 
 Hent `ViggoPlusApp-win-x64-Setup.exe` fra den nyeste [udgivelse](https://github.com/otto-BigO/viggo-plus-windows/releases/latest) og kør den. Har pc'en en ARM-processor (fx Surface Pro X eller Snapdragon), så tag `win-arm64` i stedet.
@@ -18,6 +24,66 @@ Windows SmartScreen kan advare, fordi appen ikke er signeret. Klik **Flere oplys
 - **Uge** viser hele ugen. Klik på en time for at se hvad læreren har skrevet.
 - **Notifikationer** før timer, om nye beskeder og om lektier.
 - **Opdateringer** hentes fra GitHub og installeres, når pc'en ikke er brugt i 5 minutter. Det kan slås fra under Generelt.
+
+## Uge-overblik
+
+Hele ugen med timer, middag, pauser og dine egne punkter. Klik på en time for at se hvad læreren har skrevet: hvad I skal, hvad du skal have med, og links til videoer og filer.
+
+<p align="center">
+  <img src="docs/screens/week.png" alt="Uge-overblik" width="800">
+</p>
+
+<p align="center">
+  <img src="docs/screens/lesson.png" alt="Info fra læreren" width="360">
+</p>
+
+## Indstillinger
+
+Klik på en side for at se den.
+
+<details>
+<summary><b>Generelt</b>: Start med Windows, opdateringer og genvejstast.</summary>
+<br>
+<p align="center"><img src="docs/screens/settings-generelt.png" alt="Generelt" width="680"></p>
+</details>
+
+<details>
+<summary><b>Panel</b>: Hvad panelet viser.</summary>
+<br>
+<p align="center"><img src="docs/screens/settings-panel.png" alt="Panel" width="680"></p>
+</details>
+
+<details>
+<summary><b>Ikonet</b>: Hvad ikonet i proceslinjen tæller ned til.</summary>
+<br>
+<p align="center"><img src="docs/screens/settings-ikonet.png" alt="Ikonet" width="680"></p>
+</details>
+
+<details>
+<summary><b>Timer</b>: Egne navne og farver til timerne.</summary>
+<br>
+<p align="center"><img src="docs/screens/settings-timer.png" alt="Timer" width="680"></p>
+</details>
+
+<details>
+<summary><b>Egne punkter</b>: Dine egne punkter i skemaet, fx træning.</summary>
+<br>
+<p align="center"><img src="docs/screens/settings-egne.png" alt="Egne punkter" width="680"></p>
+</details>
+
+<details>
+<summary><b>Venner</b>: Tilføj og fjern venner.</summary>
+<br>
+<p align="center"><img src="docs/screens/settings-venner.png" alt="Venner" width="680"></p>
+</details>
+
+<details>
+<summary><b>Notifikationer</b>: Hvad Viggo+ giver besked om.</summary>
+<br>
+<p align="center"><img src="docs/screens/settings-notifikationer.png" alt="Notifikationer" width="680"></p>
+</details>
+
+Billederne er lavet med opdigtede data (`scripts/screens.ps1`).
 
 ## Byg selv
 
