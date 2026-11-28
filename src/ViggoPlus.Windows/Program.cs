@@ -20,6 +20,11 @@ internal static class Program
     [STAThread]
     private static int Main(string[] args)
     {
+        // Velopack runs its install, update and uninstall steps here and exits; a normal start goes on.
+        Velopack.VelopackApp.Build()
+            .OnBeforeUninstallFastCallback(_ => AutoStart.Set(false))
+            .Run();
+
         // Diagnostics, for testing over SSH without clicking.
         if (args.Length > 1 && args[0] == "--dump") return Dump(args[1], Arg(args, "--at")).GetAwaiter().GetResult();
         if (args.Length > 1 && args[0] == "--shot") return Shot(args[1], Arg(args, "--at"));

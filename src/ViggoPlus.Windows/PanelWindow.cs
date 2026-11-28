@@ -993,6 +993,7 @@ internal sealed class PanelWindow : Window
         }
         Item("", "Indstillinger", () => { HidePanel(); OpenSettings?.Invoke(); });
         Item("", _state.NeedsLogin ? "Log ind" : "Log ind igen", () => { HidePanel(); OpenLogin?.Invoke(); });
+        if (Updater.Shared.ReadyVersion is { } ready) Item("\uE896", $"Installer version {ready}", () => Updater.Shared.Install());
         Item("", "Afslut Viggo+", () => Application.Current.Shutdown());
         var card = new Border
         {

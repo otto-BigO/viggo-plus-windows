@@ -67,6 +67,20 @@ internal sealed class SettingsWindow : Window
         grid.Children.Add(_scroll);
         Content = grid;
         Show(page);
+
+        // The update row says what the updater is doing while the page is open.
+        Action changed = () => Dispatcher.BeginInvoke(() => { if (_page == Page.Generelt) Refresh(); });
+        Updater.Shared.Changed += changed;
+        Closed += (_, _) => Updater.Shared.Changed -= changed;
+    }
+
+    /// <summary>Draws the page again where it is scrolled to.</summary>
+    private void Refresh()
+    {
+        var off = _scroll.VerticalOffset;
+        Show(_page);
+        _scroll.UpdateLayout();
+        _scroll.ScrollToVerticalOffset(off);
     }
 
     private void Show(Page page)
@@ -239,14 +253,32 @@ internal sealed class SettingsWindow : Window
         p.Children.Add(Ui.Group(
             Ui.Row("Start Viggo+ når Windows starter", Ui.Switch(AutoStart.IsOn, v => { s.StartAtLogin = v; AutoStart.Set(v); Save(); }))));
 
+        p.Children.Add(Ui.Header("Opdateringer"));
+        var up = Updater.Shared;
+        var install = Ui.SwitchRow(_state, "Installer dem selv, når pc'en ikke bruges", s.AutoInstall, v => s.AutoInstall = v);
+        install.IsEnabled = s.AutoUpdate;
+        install.Opacity = s.AutoUpdate ? 1 : 0.45;
+        var action = up.ReadyVersion is { } ready
+            ? Ui.Button($"Installer {ready}", up.Install, Theme.Accent, Brushes.White)
+            : Ui.Button("Tjek nu", () => _ = up.Check(manual: true));
+        p.Children.Add(Ui.Group(
+            Ui.SwitchRow(_state, "Tjek automatisk for nye versioner", s.AutoUpdate, v => { s.AutoUpdate = v; Refresh(); }),
+            install,
+            Ui.Row($"Version {up.Current}", action, up.LastResult.Length > 0 ? up.LastResult : null)));
+        p.Children.Add(Ui.Caption("Viggo+ henter nye versioner fra GitHub og opdaterer sig selv efter 5 minutter uden brug. Den starter igen i proceslinjen bagefter."));
+
         p.Children.Add(Ui.Header("Genvejstast"));
         p.Children.Add(Ui.Group(Ui.SwitchRow(_state, "Åbn panelet med Alt+V", s.Hotkey, v => s.Hotkey = v)));
         p.Children.Add(Ui.Caption("Gælder fra næste gang Viggo+ starter."));
 
         p.Children.Add(Ui.Header("Om"));
-        var version = typeof(SettingsWindow).Assembly.GetName().Version?.ToString(3);
         var log = Ui.Button("Åbn log", () => PanelWindow.OpenUrl(Log.FilePath));
-        p.Children.Add(Ui.Group(Ui.Row($"Version {version}", log)));
+        var site = Ui.Button("GitHub", () => PanelWindow.OpenUrl(Updater.Repo));
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal };
+        buttons.Children.Add(site);
+        log.Margin = new Thickness(8, 0, 0, 0);
+        buttons.Children.Add(log);
+        p.Children.Add(Ui.Group(Ui.Row("Viggo+ til Windows", buttons)));
         p.Children.Add(Ui.Caption("Viggo+ er ikke tilknyttet Viggo eller KOMiT."));
     }
 

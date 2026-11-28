@@ -5,3 +5,5 @@ publish/
 .vs/
 .DS_Store
 tests/ViggoPlus.Tests/fixtures/real/
+
+releases/

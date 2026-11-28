@@ -68,6 +68,8 @@ public sealed class Settings
     public bool AutoLogin { get; set; } = true;
     public bool StartAtLogin { get; set; } = true;
     public bool Hotkey { get; set; } = true;
+    public bool AutoUpdate { get; set; } = true;
+    public bool AutoInstall { get; set; } = true;
 
     private static readonly JsonSerializerOptions Json = new()
     {

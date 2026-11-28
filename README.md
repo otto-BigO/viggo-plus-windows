@@ -1,0 +1,37 @@
+# Viggo+ til Windows
+
+Viggo i proceslinjen på Windows: dit skema, dine lektier og beskeder, uden at åbne hjemmesiden. Det er Windows-udgaven af [Viggo+ til Mac](https://github.com/otto-BigO/viggo-plus) med samme panel, farver og skrift.
+
+## Installér
+
+Hent `ViggoPlusApp-win-x64-Setup.exe` fra den nyeste [udgivelse](https://github.com/otto-BigO/viggo-plus-windows/releases/latest) og kør den. Har pc'en en ARM-processor (fx Surface Pro X eller Snapdragon), så tag `win-arm64` i stedet.
+
+Viggo+ installeres for din bruger og kræver ikke administrator. Første gang logger du ind på Viggo i et vindue i appen. Skriver du dit SkoleIT-login under Konto, logger appen selv ind igen, når Viggo logger dig ud. Koden gemmes krypteret med Windows, så kun din bruger kan læse den.
+
+Windows SmartScreen kan advare, fordi appen ikke er signeret. Klik **Flere oplysninger** og **Kør alligevel**.
+
+## Hvad den kan
+
+- **Ikonet** i proceslinjen viser minutter til timen slutter eller starter.
+- **Panelet** (klik på ikonet eller tryk Alt+V) viser hvad du har nu, resten af dagen, fødselsdage, middag, lektier og i morgen.
+- **Venner**: tilføj venner fra Viggo under Indstillinger og se hvad de har nu, deres dag og hvornår I har fri samtidig. Det kræver ikke deres login.
+- **Uge** viser hele ugen. Klik på en time for at se hvad læreren har skrevet.
+- **Notifikationer** før timer, om nye beskeder og om lektier.
+- **Opdateringer** hentes fra GitHub og installeres, når pc'en ikke er brugt i 5 minutter. Det kan slås fra under Generelt.
+
+## Byg selv
+
+Kræver .NET 10 SDK. Appen kan bygges på Windows, macOS og Linux.
+
+```bash
+dotnet test tests/ViggoPlus.Tests
+dotnet publish src/ViggoPlus.Windows -c Release -r win-x64 -o publish/win-x64
+```
+
+`scripts/release.sh` bygger begge arkitekturer og laver installerne med [Velopack](https://velopack.io) (`dotnet tool install -g vpk`).
+
+## Data
+
+Indstillinger, venner og login ligger i `%APPDATA%\ViggoPlus`, og cache og log i `%LOCALAPPDATA%\ViggoPlus`. Appen taler kun med din skoles Viggo, Viggos billedserver og GitHub.
+
+Viggo+ er ikke tilknyttet Viggo eller KOMiT.

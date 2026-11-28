@@ -35,6 +35,7 @@ internal sealed class TrayApp : IDisposable
         _icon.BalloonTipClicked += (_, _) =>
         {
             if (_shownUrl == LoginUrl) ShowLogin();
+            else if (_shownUrl == Updater.InstallUrl) Updater.Shared.Install();
             else if (_shownUrl is not null) PanelWindow.OpenUrl(_shownUrl);
             else _panel.ShowPanel();
         };
@@ -49,6 +50,8 @@ internal sealed class TrayApp : IDisposable
             Post(new Notice("Log ind på Viggo igen", why is null ? "Sessionen er udløbet. Klik her." : $"Kunne ikke logge ind selv: {why}. Klik her.", LoginUrl));
         };
         state.Notify += Post;
+        Updater.Shared.Post = Post;
+        Updater.Shared.Settings = () => _state.Settings;
         state.LoginStage += stage => _panel.LoginStage = stage;
 
         // The icon counts minutes, so redraw on the minute (checked every 5 s so it is never late).
@@ -60,7 +63,7 @@ internal sealed class TrayApp : IDisposable
         };
         _tick.Start();
         _sync = new DispatcherTimer { Interval = TimeSpan.FromMinutes(15) };
-        _sync.Tick += async (_, _) => await _state.Sync();
+        _sync.Tick += async (_, _) => { await _state.Sync(); Updater.Shared.CheckIfDue(); };
         _sync.Start();
         _ping = new DispatcherTimer { Interval = TimeSpan.FromMinutes(4) };
         _ping.Tick += async (_, _) => await _state.KeepAlive();
@@ -115,6 +118,8 @@ internal sealed class TrayApp : IDisposable
 
     public async Task Start()
     {
+        Updater.Shared.AnnounceIfUpdated();
+        Updater.Shared.CheckIfDue();
         if (_state.NeedsLogin || SessionStore.Load().Count == 0)
         {
             Redraw();
@@ -135,9 +140,16 @@ internal sealed class TrayApp : IDisposable
         m.Items.Add("Indstillinger …", null, (_, _) => ShowSettings());
         var login = new Forms.ToolStripMenuItem("Log ind …", null, (_, _) => ShowLogin());
         m.Items.Add(login);
+        var update = new Forms.ToolStripMenuItem("", null, (_, _) => Updater.Shared.Install()) { Visible = false };
+        m.Items.Add(update);
         m.Items.Add(new Forms.ToolStripSeparator());
         m.Items.Add("Afslut Viggo+", null, (_, _) => Application.Current.Shutdown());
-        m.Opening += (_, _) => login.Text = _state.NeedsLogin ? "Log ind …" : "Log ind igen …";
+        m.Opening += (_, _) =>
+        {
+            login.Text = _state.NeedsLogin ? "Log ind …" : "Log ind igen …";
+            update.Visible = Updater.Shared.ReadyVersion is not null;
+            update.Text = $"Installer version {Updater.Shared.ReadyVersion}";
+        };
         return m;
     }
 
