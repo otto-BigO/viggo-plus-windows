@@ -1,5 +1,9 @@
 # Ændringer
 
+## 0.2.1 (2026-11-28)
+
+- **Hvad er nyt**: efter en opdatering kan du klikke på beskeden for at se ændringerne på GitHub.
+
 ## 0.2.0 (2026-11-28)
 
 - **Første udgivelse**: Viggo+ i proceslinjen på Windows, med samme panel, farver og skrift som Mac-appen.

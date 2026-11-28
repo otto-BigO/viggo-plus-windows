@@ -141,7 +141,8 @@ internal sealed class Updater
             var p = JsonSerializer.Deserialize<Pending>(File.ReadAllText(PendingFile));
             File.Delete(PendingFile);
             if (p is null || p.Version != Current) return;
-            Post?.Invoke(new Notice($"Viggo+ er opdateret til {p.Version}", p.Notes.Length > 0 ? string.Join(", ", p.Notes) + "." : "Se hvad der er nyt på GitHub."));
+            var body = (p.Notes.Length > 0 ? string.Join(", ", p.Notes) + ". " : "") + "Klik for at se hvad der er nyt.";
+            Post?.Invoke(new Notice($"Viggo+ er opdateret til {p.Version}", body, $"{Repo}/releases/tag/v{p.Version}"));
         }
         catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException) { }
     }
