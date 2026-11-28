@@ -1,6 +1,10 @@
-# Viggo+ til Windows
+<p align="center">
+  <img src="docs/banner.png" alt="Viggo+ til Windows" width="800">
+</p>
 
-Viggo i proceslinjen på Windows: dit skema, dine lektier og beskeder, uden at åbne hjemmesiden. Det er Windows-udgaven af [Viggo+ til Mac](https://github.com/otto-BigO/viggo-plus) med samme panel, farver og skrift.
+<h4 align="center">Viggo i proceslinjen på Windows. Dit skema, dine lektier og beskeder, uden at åbne hjemmesiden.</h4>
+
+Det er Windows-udgaven af [Viggo+ til Mac](https://github.com/otto-BigO/viggo-plus) med samme panel, farver og skrift.
 
 <p align="center">
   <img src="docs/screens/panel.png" alt="Panelet" width="340">
